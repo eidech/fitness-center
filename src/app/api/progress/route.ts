@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { cardioSessions, healthMetrics, workouts } from "@/db/schema";
-import { getCurrentUser } from "@/lib/current-user";
-import { DEMO_PROGRESS } from "@/lib/demo-data";
+import { cardioSessions, healthMetrics, workouts, workoutSets } from "@/db/schema";
+import { getCurrentUser, loadUserProfileAndGuardrails } from "@/lib/current-user";
+import { formatCardioEffort, formatStrengthEffort } from "@/lib/effort";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -11,8 +11,25 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isDatabaseConfigured() || user.isDemo) {
-    return NextResponse.json({ progress: DEMO_PROGRESS, persisted: false });
+  const profile = await loadUserProfileAndGuardrails(user.id);
+
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({
+      goalLabel: `${profile.primaryGoal[0].toUpperCase() + profile.primaryGoal.slice(1)} + ${profile.secondaryFocus}`,
+      hasData: false,
+      kpis: {
+        weeklySessions: `0 / ${profile.weeklyTargetSessions} sessions`,
+        streakWeeks: "Start your first week",
+        bpSafePct: "—",
+        hrCapBreaches: "0 HR Cap Breaches",
+        restingHr: "—",
+        hrvMs: "—",
+        zone2Pct: "No Watch data yet",
+        totalWorkouts: "0 logged",
+      },
+      muscleVolume: [],
+      recentSessions: [],
+    });
   }
 
   const db = getDb();
@@ -21,14 +38,14 @@ export async function GET() {
     .from(workouts)
     .where(eq(workouts.userId, user.id))
     .orderBy(desc(workouts.createdAt))
-    .limit(12);
+    .limit(20);
 
   const recentCardio = await db
     .select()
     .from(cardioSessions)
     .where(eq(cardioSessions.userId, user.id))
     .orderBy(desc(cardioSessions.recordedAt))
-    .limit(8);
+    .limit(12);
 
   const latestHealth = await db
     .select()
@@ -37,11 +54,46 @@ export async function GET() {
     .orderBy(desc(healthMetrics.syncedAt))
     .limit(1);
 
-  if (recentWorkouts.length === 0 && recentCardio.length === 0) {
-    return NextResponse.json({ progress: DEMO_PROGRESS, persisted: false });
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const weeklyWorkoutIds = recentWorkouts
+    .filter((w) => new Date(w.completedAt ?? w.createdAt) >= sevenDaysAgo)
+    .map((w) => w.id);
+
+  const weeklyCardioCount = recentCardio.filter(
+    (c) => new Date(c.recordedAt) >= sevenDaysAgo
+  ).length;
+
+  let weeklySets: Array<typeof workoutSets.$inferSelect> = [];
+  if (weeklyWorkoutIds.length > 0) {
+    weeklySets = await db
+      .select()
+      .from(workoutSets)
+      .where(inArray(workoutSets.workoutId, weeklyWorkoutIds));
   }
 
+  const workingSets = weeklySets.filter((s) => !s.isWarmup && s.completed);
+  const safeSets = workingSets.filter(
+    (s) => s.actualRpe == null || s.actualRpe <= profile.guardrails.maxRpe
+  );
+  const bpSafePct =
+    workingSets.length > 0
+      ? `${Math.round((safeSets.length / workingSets.length) * 100)}% BP-Safe Sets`
+      : "—";
+
+  const volumeMap = new Map<string, number>();
+  for (const s of workingSets) {
+    volumeMap.set(s.muscleGroup, (volumeMap.get(s.muscleGroup) ?? 0) + 1);
+  }
+  const muscleVolume = Array.from(volumeMap.entries()).map(([group, sets]) => ({
+    group,
+    sets,
+    target: 10,
+    status: sets >= 8 ? "On Track" : "Ready",
+  }));
+
   const hrBreaches = recentCardio.filter((c) => !c.safetyPassed).length;
+  const totalWeeklySessions = weeklyWorkoutIds.length + weeklyCardioCount;
+
   const recentSessions = [
     ...recentWorkouts.map((w) => ({
       id: w.id,
@@ -51,8 +103,8 @@ export async function GET() {
       }),
       title: w.title,
       type: w.type === "cardio" ? "cardio" : "strength",
-      duration: `${w.durationMinutes ?? 45}m`,
-      effort: "2–3 left",
+      duration: `${w.durationMinutes ?? 0}m`,
+      effort: formatStrengthEffort(7, profile.effortDisplay),
       hr: "—",
       safe: w.safetyVerified,
     })),
@@ -65,27 +117,26 @@ export async function GET() {
       title: c.title,
       type: "cardio",
       duration: `${Math.round(c.durationSeconds / 60)}m`,
-      effort: c.sessionRpe && c.sessionRpe <= 7 ? "Steady" : "Brisk",
+      effort: formatCardioEffort(c.sessionRpe, profile.effortDisplay),
       hr: c.avgHrBpm ? `${c.avgHrBpm} / ${c.maxHrBpm ?? c.avgHrBpm} bpm` : "—",
       safe: c.safetyPassed,
     })),
-  ].slice(0, 8);
+  ].slice(0, 10);
 
   return NextResponse.json({
-    progress: {
-      ...DEMO_PROGRESS,
-      kpis: {
-        ...DEMO_PROGRESS.kpis,
-        hrCapBreaches: `${hrBreaches} HR Cap Breaches`,
-        restingHr: latestHealth[0]?.restingHrBpm
-          ? `${latestHealth[0].restingHrBpm} bpm`
-          : DEMO_PROGRESS.kpis.restingHr,
-        hrvMs: latestHealth[0]?.hrvMs
-          ? `${latestHealth[0].hrvMs} ms`
-          : DEMO_PROGRESS.kpis.hrvMs,
-      },
-      recentSessions,
+    goalLabel: `${profile.primaryGoal[0].toUpperCase() + profile.primaryGoal.slice(1)} + ${profile.secondaryFocus}`,
+    hasData: recentWorkouts.length > 0 || recentCardio.length > 0,
+    kpis: {
+      weeklySessions: `${totalWeeklySessions} / ${profile.weeklyTargetSessions} sessions`,
+      streakWeeks: totalWeeklySessions > 0 ? "Active this week" : "No sessions this week yet",
+      bpSafePct,
+      hrCapBreaches: `${hrBreaches} HR Cap Breaches`,
+      restingHr: latestHealth[0]?.restingHrBpm ? `${latestHealth[0].restingHrBpm} bpm` : "—",
+      hrvMs: latestHealth[0]?.hrvMs ? `${latestHealth[0].hrvMs} ms` : "—",
+      zone2Pct: recentCardio.length > 0 ? `${recentCardio.length} cardio synced` : "No Watch data yet",
+      totalWorkouts: `${recentWorkouts.length + recentCardio.length} logged`,
     },
-    persisted: true,
+    muscleVolume,
+    recentSessions,
   });
 }

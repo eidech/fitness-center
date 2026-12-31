@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Sparkles, Play, RefreshCw, Clock, Target, ArrowLeftRight } from "lucide-react";
 import { calculateTimeBudget, DEFAULT_BP_SAFE_GUARDRAILS } from "@/lib/guardrails";
 import { formatStrengthEffort } from "@/lib/effort";
-import { DEMO_PROFILE } from "@/lib/demo-data";
 import { SafetyVerifiedBadge, GuardrailBanner } from "@/components/SafetyBadge";
 import type { QuickPlanResponse } from "@/lib/quick-plan";
 
@@ -23,17 +22,41 @@ const READINESS_OPTIONS: Array<{ id: "fresh" | "normal" | "low"; label: string }
 ];
 
 export default function QuickPlanPage() {
+  const router = useRouter();
   const [duration, setDuration] = useState(45);
   const [focus, setFocus] = useState<"auto" | "upper" | "lower" | "cardio">("auto");
   const [readiness, setReadiness] = useState<"fresh" | "normal" | "low">("normal");
+  const [primaryGoal, setPrimaryGoal] = useState<"hypertrophy" | "strength" | "endurance" | "longevity">("hypertrophy");
+  const [guardrailCue, setGuardrailCue] = useState(DEFAULT_BP_SAFE_GUARDRAILS.mandatoryWorkoutCue);
+  const [minRest, setMinRest] = useState(DEFAULT_BP_SAFE_GUARDRAILS.minRestSeconds);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<QuickPlanResponse | null>(null);
 
   const liveBudget = calculateTimeBudget(
     duration,
-    DEFAULT_BP_SAFE_GUARDRAILS.minRestSeconds,
+    minRest,
     focus !== "cardio" && duration >= 45
   );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/profile");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.profile?.primaryGoal) setPrimaryGoal(data.profile.primaryGoal);
+          if (data.profile?.guardrails?.mandatoryWorkoutCue) {
+            setGuardrailCue(data.profile.guardrails.mandatoryWorkoutCue);
+          }
+          if (data.profile?.guardrails?.minRestSeconds) {
+            setMinRest(data.profile.guardrails.minRestSeconds);
+          }
+        }
+      } catch {
+        // Keep defaults
+      }
+    })();
+  }, []);
 
   async function runGenerator() {
     setLoading(true);
@@ -45,7 +68,7 @@ export default function QuickPlanPage() {
           durationMinutes: duration,
           focus,
           readiness,
-          primaryGoal: DEMO_PROFILE.primaryGoal,
+          primaryGoal,
         }),
       });
       if (res.ok) {
@@ -57,17 +80,18 @@ export default function QuickPlanPage() {
     }
   }
 
-  useEffect(() => {
-    void runGenerator();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  function startGeneratedWorkout() {
+    if (!result) return;
+    window.sessionStorage.setItem("fc_active_quick_plan", JSON.stringify(result.workout));
+    router.push("/workout?from=quick-plan");
+  }
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <div className="space-y-1">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-tint text-primary text-xs font-semibold">
           <Target className="w-3.5 h-3.5" />
-          <span>Goal: {DEMO_PROFILE.primaryGoal[0].toUpperCase() + DEMO_PROFILE.primaryGoal.slice(1)}</span>
+          <span>Goal: {primaryGoal[0].toUpperCase() + primaryGoal.slice(1)}</span>
         </div>
         <h1 className="font-display font-bold text-2xl md:text-3xl tracking-tight">
           Plan Today&apos;s Workout
@@ -202,7 +226,7 @@ export default function QuickPlanPage() {
             </p>
           </div>
 
-          <GuardrailBanner text={DEFAULT_BP_SAFE_GUARDRAILS.mandatoryWorkoutCue} />
+          <GuardrailBanner text={guardrailCue} />
 
           <div className="space-y-2">
             {result.workout.exercises.map((ex) => (
@@ -247,13 +271,14 @@ export default function QuickPlanPage() {
           </div>
 
           <div className="flex items-center gap-2 pt-1">
-            <Link
-              href="/workout"
+            <button
+              type="button"
+              onClick={startGeneratedWorkout}
               className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors"
             >
               <Play className="w-4 h-4" />
               <span>Start Workout</span>
-            </Link>
+            </button>
             <button
               type="button"
               onClick={runGenerator}

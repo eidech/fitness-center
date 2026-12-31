@@ -32,8 +32,10 @@ interface ApiTokenItem {
 }
 
 export default function ProfilePage() {
-  const [profile, setProfile] = useState<DemoUserProfile>(DEMO_PROFILE);
-  const [allowlist, setAllowlist] = useState<string[]>([DEMO_PROFILE.email]);
+  const [profile, setProfile] = useState<DemoUserProfile | null>(null);
+  const updateProfile = (fn: (p: DemoUserProfile) => DemoUserProfile) =>
+    setProfile((prev) => (prev ? fn(prev) : prev));
+  const [allowlist, setAllowlist] = useState<string[]>([]);
   const [tokens, setTokens] = useState<ApiTokenItem[]>([]);
   const [newlyCreatedToken, setNewlyCreatedToken] = useState<{
     scope: string;
@@ -52,7 +54,7 @@ export default function ProfilePage() {
   const mcpEndpoint = `${appOrigin}/api/mcp`;
   const appleHealthEndpoint = `${appOrigin}/api/integrations/apple-health`;
   const shortcutHref = `shortcuts://run-shortcut?name=${encodeURIComponent(
-    profile.appleShortcutName
+    profile?.appleShortcutName ?? "Sync Fitness Center"
   )}`;
 
   useEffect(() => {
@@ -84,6 +86,7 @@ export default function ProfilePage() {
   }
 
   async function saveProfile(extra?: Record<string, unknown>) {
+    if (!profile) return;
     setSaving(true);
     setSavedMsg(null);
     try {
@@ -153,10 +156,19 @@ export default function ProfilePage() {
 
   function addEquipmentItem(e: React.FormEvent) {
     e.preventDefault();
+    if (!profile) return;
     const cleaned = newEquipment.trim();
     if (!cleaned || profile.equipment.includes(cleaned)) return;
-    setProfile((prev) => ({ ...prev, equipment: [...prev.equipment, cleaned] }));
+    setProfile((prev) => (prev ? { ...prev, equipment: [...prev.equipment, cleaned] } : prev));
     setNewEquipment("");
+  }
+
+  if (!profile) {
+    return (
+      <div className="max-w-3xl mx-auto p-6 rounded-2xl bg-surface-card border border-outline-variant text-xs text-secondary">
+        Loading your profile and safety guardrails...
+      </div>
+    );
   }
 
   const initials = profile.name
@@ -212,7 +224,7 @@ export default function ProfilePage() {
             <button
               key={g.id}
               type="button"
-              onClick={() => setProfile((p) => ({ ...p, primaryGoal: g.id }))}
+              onClick={() => updateProfile((p) => ({ ...p, primaryGoal: g.id }))}
               className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
                 profile.primaryGoal === g.id
                   ? "bg-primary text-on-primary border-primary"
@@ -230,7 +242,7 @@ export default function ProfilePage() {
               type="text"
               value={profile.secondaryFocus}
               onChange={(e) =>
-                setProfile((p) => ({ ...p, secondaryFocus: e.target.value }))
+                updateProfile((p) => ({ ...p, secondaryFocus: e.target.value }))
               }
               className="w-full rounded-xl border border-outline-variant bg-surface-low px-3 py-2 text-on-surface"
             />
@@ -243,7 +255,7 @@ export default function ProfilePage() {
               max={14}
               value={profile.weeklyTargetSessions}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   weeklyTargetSessions: Math.max(1, Number(e.target.value) || 1),
                 }))
@@ -268,7 +280,7 @@ export default function ProfilePage() {
               type="checkbox"
               checked={profile.guardrails.enabled}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   guardrails: { ...p.guardrails, enabled: e.target.checked },
                 }))
@@ -291,7 +303,7 @@ export default function ProfilePage() {
               max={10}
               value={profile.guardrails.maxRpe}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   guardrails: { ...p.guardrails, maxRpe: Number(e.target.value) || 7.5 },
                 }))
@@ -308,7 +320,7 @@ export default function ProfilePage() {
               max={20}
               value={profile.guardrails.minRepFloor}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   guardrails: { ...p.guardrails, minRepFloor: Number(e.target.value) || 8 },
                 }))
@@ -326,7 +338,7 @@ export default function ProfilePage() {
               max={300}
               value={profile.guardrails.minRestSeconds}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   guardrails: { ...p.guardrails, minRestSeconds: Number(e.target.value) || 90 },
                 }))
@@ -343,7 +355,7 @@ export default function ProfilePage() {
               max={210}
               value={profile.guardrails.cardioMaxHrBpm}
               onChange={(e) =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   guardrails: { ...p.guardrails, cardioMaxHrBpm: Number(e.target.value) || 142 },
                 }))
@@ -358,7 +370,7 @@ export default function ProfilePage() {
           <div className="inline-flex rounded-lg border border-outline-variant p-0.5 bg-surface-low">
             <button
               type="button"
-              onClick={() => setProfile((p) => ({ ...p, effortDisplay: "plain_english" }))}
+              onClick={() => updateProfile((p) => ({ ...p, effortDisplay: "plain_english" }))}
               className={`px-2.5 py-1 rounded-md font-semibold ${
                 profile.effortDisplay === "plain_english"
                   ? "bg-primary text-on-primary"
@@ -369,7 +381,7 @@ export default function ProfilePage() {
             </button>
             <button
               type="button"
-              onClick={() => setProfile((p) => ({ ...p, effortDisplay: "rpe" }))}
+              onClick={() => updateProfile((p) => ({ ...p, effortDisplay: "rpe" }))}
               className={`px-2.5 py-1 rounded-md font-semibold ${
                 profile.effortDisplay === "rpe"
                   ? "bg-primary text-on-primary"
@@ -389,7 +401,7 @@ export default function ProfilePage() {
             rows={3}
             value={profile.medicalNotes}
             onChange={(e) =>
-              setProfile((p) => ({ ...p, medicalNotes: e.target.value }))
+              updateProfile((p) => ({ ...p, medicalNotes: e.target.value }))
             }
             className="w-full rounded-xl border border-warning/25 bg-warning-container/35 px-3.5 py-2.5 text-on-surface"
           />
@@ -405,7 +417,7 @@ export default function ProfilePage() {
               key={eq}
               type="button"
               onClick={() =>
-                setProfile((p) => ({
+                updateProfile((p) => ({
                   ...p,
                   equipment: p.equipment.filter((item) => item !== eq),
                 }))

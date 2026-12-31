@@ -4,7 +4,6 @@ import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { aiProposals } from "@/db/schema";
 import { getCurrentUser } from "@/lib/current-user";
-import { DEMO_AI_PROPOSAL } from "@/lib/demo-data";
 
 const ResolveProposalSchema = z.object({
   proposalId: z.string(),
@@ -17,8 +16,8 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isDatabaseConfigured() || user.isDemo) {
-    return NextResponse.json({ proposals: [DEMO_AI_PROPOSAL], persisted: false });
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ proposals: [] });
   }
 
   const db = getDb();
@@ -29,11 +28,7 @@ export async function GET() {
     .orderBy(desc(aiProposals.createdAt))
     .limit(10);
 
-  if (rows.length === 0) {
-    return NextResponse.json({ proposals: [DEMO_AI_PROPOSAL], persisted: false });
-  }
-
-  return NextResponse.json({ proposals: rows, persisted: true });
+  return NextResponse.json({ proposals: rows });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -46,11 +41,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const parsed = ResolveProposalSchema.parse(body);
 
-    if (
-      isDatabaseConfigured() &&
-      !user.isDemo &&
-      !parsed.proposalId.startsWith("prop-")
-    ) {
+    if (isDatabaseConfigured()) {
       const db = getDb();
       await db
         .update(aiProposals)

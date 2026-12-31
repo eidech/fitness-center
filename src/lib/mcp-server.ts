@@ -2,7 +2,6 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { aiProposals, cardioSessions, healthMetrics, workouts } from "@/db/schema";
 import { loadUserProfileAndGuardrails } from "./current-user";
-import { DEMO_PROGRESS, DEMO_AI_PROPOSAL } from "./demo-data";
 import { validateProposedWorkout, type ProposedWorkout } from "./guardrails";
 import { generateQuickPlan } from "./quick-plan";
 
@@ -137,16 +136,22 @@ export async function handleMcpJsonRpc(
       }
 
       case "get_weekly_volume_and_readiness": {
-        let latestHealth = null;
+        let latestHealth: unknown[] = [];
+        let recentWorkoutsCount = 0;
         if (hasLiveDb) {
           const db = getDb();
-          const rows = await db
+          latestHealth = await db
             .select()
             .from(healthMetrics)
             .where(eq(healthMetrics.userId, userContext.userId))
             .orderBy(desc(healthMetrics.syncedAt))
             .limit(7);
-          latestHealth = rows;
+          const recent = await db
+            .select({ id: workouts.id })
+            .from(workouts)
+            .where(eq(workouts.userId, userContext.userId))
+            .limit(20);
+          recentWorkoutsCount = recent.length;
         }
 
         return {
@@ -158,8 +163,7 @@ export async function handleMcpJsonRpc(
                 type: "text",
                 text: JSON.stringify(
                   {
-                    kpis: DEMO_PROGRESS.kpis,
-                    muscleVolume: DEMO_PROGRESS.muscleVolume,
+                    recentWorkoutsCount,
                     recentHealthMetrics: latestHealth,
                   },
                   null,
@@ -209,14 +213,7 @@ export async function handleMcpJsonRpc(
             content: [
               {
                 type: "text",
-                text: JSON.stringify(
-                  {
-                    sessions: DEMO_PROGRESS.recentSessions.slice(0, limit),
-                    pendingProposal: DEMO_AI_PROPOSAL,
-                  },
-                  null,
-                  2
-                ),
+                text: JSON.stringify({ recentWorkouts: [], recentCardio: [] }, null, 2),
               },
             ],
           },
