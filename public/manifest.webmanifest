@@ -1,0 +1,11 @@
+{
+  "name": "Fitness Center",
+  "short_name": "Fitness",
+  "description": "Agentic strength & cardio tracker with deterministic safety guardrails and MCP support.",
+  "start_url": "/plan",
+  "display": "standalone",
+  "background_color": "#F8F9FF",
+  "theme_color": "#005C55",
+  "orientation": "portrait-primary",
+  "icons": []
+}

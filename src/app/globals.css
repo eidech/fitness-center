@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Stitch DESIGN.md — Fitness Center Color Tokens */
+  --color-primary: #005C55;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #0F766E;
+  --color-on-primary-container: #A3FAEF;
+  --color-primary-tint: #E6F4F2;
+  --color-on-primary-tint: #003733;
+
+  --color-secondary: #515F74;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #D5E3FD;
+  --color-on-secondary-container: #233144;
+
+  --color-tertiary: #0047BF;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #DBE1FF;
+  --color-on-tertiary-container: #00174B;
+
+  --color-success: #006D30;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #D9F7DF;
+  --color-on-success-container: #00210A;
+
+  --color-warning: #9B4500;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFEDE5;
+  --color-on-warning-container: #331200;
+
+  --color-error: #BF0715;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000B;
+
+  --color-surface: #F8F9FF;
+  --color-on-surface: #0B1C30;
+  --color-on-surface-variant: #3E4947;
+  --color-surface-card: #FFFFFF;
+  --color-surface-low: #EFF4FF;
+  --color-surface-mid: #E5EEFF;
+  --color-outline: #6E7977;
+  --color-outline-variant: #D5DDE5;
+
+  /* Stitch DESIGN.md — Typography */
+  --font-display: var(--font-wix-madefor), system-ui, sans-serif;
+  --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
+  --font-mono: var(--font-spline-mono), ui-monospace, monospace;
+}
+
+body {
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
