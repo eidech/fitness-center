@@ -1,29 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Wix_Madefor_Display,
-  Instrument_Sans,
-  Spline_Sans_Mono,
-} from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
-
-const wixMadefor = Wix_Madefor_Display({
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-wix-madefor",
-});
-
-const instrumentSans = Instrument_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-instrument-sans",
-});
-
-const splineMono = Spline_Sans_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-spline-mono",
-});
 
 export const metadata: Metadata = {
   title: "Fitness Center — Agentic Strength & Cardio",
@@ -42,10 +19,19 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${wixMadefor.variable} ${instrumentSans.variable} ${splineMono.variable}`}
-    >
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&family=Wix+Madefor+Display:wght@600;700&display=swap"
+        />
+      </head>
       <body className="min-h-screen bg-surface text-on-surface">
         <AppShell>{children}</AppShell>
       </body>

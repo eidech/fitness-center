@@ -44,9 +44,9 @@
   --color-outline-variant: #D5DDE5;
 
   /* Stitch DESIGN.md — Typography */
-  --font-display: var(--font-wix-madefor), system-ui, sans-serif;
-  --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
-  --font-mono: var(--font-spline-mono), ui-monospace, monospace;
+  --font-display: "Wix Madefor Display", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, monospace;
 }
 
 body {
