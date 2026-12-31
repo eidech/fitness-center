@@ -19,13 +19,30 @@ npm run dev
 ```
 
 ## Self-Hosting with Docker Compose + Cloudflared
-1. Copy `.env.example` to `.env` on your server and fill in `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ADMIN_EMAILS`, `ALLOWED_EMAILS`, `POSTGRES_PASSWORD`, and `GEMINI_API_KEY`.
-2. Deploy or update from your workstation over SSH:
+1. Clone this repo on your Linux server (e.g. `/mnt/samsung_ssd/development/fitness-center`), copy `.env.example` to `.env` (`chmod 600 .env`), and fill in `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ADMIN_EMAILS`, `ALLOWED_EMAILS`, `POSTGRES_PASSWORD`, `NEXT_PUBLIC_APP_URL`, and optionally `GEMINI_API_KEY`.
+   - `.dockerignore` excludes `.env` from the Docker build context; `NEXT_PUBLIC_APP_URL` is passed explicitly as a build arg.
+2. Deploy from your workstation over SSH using `scripts/deploy.ps1`:
    ```powershell
-   # First deploy (also seeds the shared exercise library):
-   .\scripts\deploy.ps1 -SshHost <your-ssh-host> -RemoteDir "~/docker/fitness-center" -SeedDb
+   # First deploy (builds/starts app + db, then runs one-off schema push & idempotent seed):
+   .\scripts\deploy.ps1 -SshHost <your-ssh-host> -Migrate
 
-   # Subsequent updates:
-   .\scripts\deploy.ps1 -SshHost <your-ssh-host> -RemoteDir "~/docker/fitness-center"
+   # Subsequent app-only deploys (skips migrate):
+   .\scripts\deploy.ps1 -SshHost <your-ssh-host>
    ```
-3. Point your Cloudflared Published Application route (e.g. `fit.example.com`) to `http://localhost:3080` (or `http://fitness-center-app:3000` if `cloudflared` shares the Docker network).
+   Or directly on the server:
+   ```bash
+   cd /mnt/samsung_ssd/development/fitness-center
+   git pull --ff-only
+   docker compose up -d --build
+   # Run on first deploy or when src/db/schema.ts changes:
+   docker compose --profile tools run --rm migrate
+   ```
+3. Networking:
+   - `app` binds to `127.0.0.1:3080:3000` (localhost-only, not exposed on LAN) and attaches to both `default` and the external `cloudflared_default` Docker network.
+   - `db` stays on `default` only.
+   - Point your Cloudflared Published Application route (e.g. `fit.example.com`) to `http://fitness-center-app:3000`.
+4. Verify health:
+   ```bash
+   docker compose ps
+   curl -fsS http://127.0.0.1:3080/api/health
+   ```
