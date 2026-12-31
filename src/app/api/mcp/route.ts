@@ -2,12 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateBearerToken } from "@/lib/auth";
 import { handleMcpJsonRpc } from "@/lib/mcp-server";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const user = await authenticateBearerToken(req.headers.get("authorization"), "mcp");
+  if (!user) {
+    return NextResponse.json(
+      { error: "Unauthorized — provide a valid Bearer MCP token." },
+      { status: 401 }
+    );
+  }
+
   return NextResponse.json({
     name: "fitness-center-mcp",
     transport: "streamable-http",
     protocolVersion: "2025-03-26",
-    auth: "Bearer token required (generate per-user MCP key in Profile)",
+    authenticatedAs: user.email,
   });
 }
 

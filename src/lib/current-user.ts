@@ -14,44 +14,35 @@ export interface AuthenticatedUser {
 
 export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   const session = await auth();
-
-  if (session?.user?.email && isDatabaseConfigured()) {
-    const db = getDb();
-    const email = session.user.email.toLowerCase();
-    const rows = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
-
-    if (rows.length > 0) {
-      return {
-        id: rows[0].id,
-        email: rows[0].email,
-        name: rows[0].name,
-        role: rows[0].role,
-        isDemo: false,
-      };
-    }
+  if (!session?.user?.email || !isDatabaseConfigured()) {
+    return null;
   }
 
-  if (process.env.ENABLE_DEMO_AUTH === "true" || !isDatabaseConfigured()) {
-    return {
-      id: "demo-user",
-      email: DEMO_PROFILE.email,
-      name: DEMO_PROFILE.name,
-      role: "admin",
-      isDemo: true,
-    };
+  const db = getDb();
+  const email = session.user.email.toLowerCase();
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return null;
   }
 
-  return null;
+  return {
+    id: rows[0].id,
+    email: rows[0].email,
+    name: rows[0].name,
+    role: rows[0].role,
+    isDemo: false,
+  };
 }
 
 export async function loadUserProfileAndGuardrails(
   userId: string
 ): Promise<DemoUserProfile> {
-  if (!isDatabaseConfigured() || userId === "demo-user") {
+  if (!isDatabaseConfigured()) {
     return DEMO_PROFILE;
   }
 

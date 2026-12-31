@@ -1,9 +1,16 @@
 import React from "react";
-import Link from "next/link";
-import { Dumbbell, ShieldCheck } from "lucide-react";
+import { Dumbbell, ShieldCheck, AlertTriangle } from "lucide-react";
 import { signIn } from "@/lib/auth";
 
-export default function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
+}) {
+  const params = await searchParams;
+  const isDenied = params.error === "AccessDenied";
+  const callbackUrl = params.callbackUrl?.startsWith("/") ? params.callbackUrl : "/plan";
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface p-4">
       <div className="max-w-sm w-full bg-surface-card border border-outline-variant rounded-2xl p-6 space-y-5 shadow-sm">
@@ -15,19 +22,28 @@ export default function SignInPage() {
             <h1 className="font-display font-bold text-xl text-on-surface">
               Fitness Center
             </h1>
-            <p className="text-xs text-secondary">Invite-only Google OAuth</p>
+            <p className="text-xs text-secondary">Private · Invite-Only Access</p>
           </div>
         </div>
 
+        {isDenied && (
+          <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-medium flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Access denied. Your Google account is not on the invite allowlist.
+            </span>
+          </div>
+        )}
+
         <p className="text-xs text-on-surface-variant leading-relaxed">
-          Sign in with an approved Google account to access your workout plans, safety
-          guardrails, Apple Watch sync, and remote Gemini MCP server.
+          Sign in with an approved Google account to access Fitness Center. Uninvited
+          accounts are blocked automatically.
         </p>
 
         <form
           action={async () => {
             "use server";
-            await signIn("google", { redirectTo: "/plan" });
+            await signIn("google", { redirectTo: callbackUrl });
           }}
         >
           <button
@@ -38,13 +54,9 @@ export default function SignInPage() {
           </button>
         </form>
 
-        <div className="pt-3 border-t border-outline-variant flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1 text-success font-medium">
-            <ShieldCheck className="w-3.5 h-3.5" /> Allowlist Protected
-          </span>
-          <Link href="/plan" className="text-tertiary font-semibold hover:underline">
-            Preview App →
-          </Link>
+        <div className="pt-3 border-t border-outline-variant flex items-center gap-1.5 text-xs text-success font-medium">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Google OAuth · Allowlist Enforced</span>
         </div>
       </div>
     </div>

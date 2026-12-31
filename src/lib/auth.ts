@@ -1,9 +1,9 @@
 import crypto from "crypto";
 import NextAuth from "next-auth";
-import Google from "next-auth/providers/google";
 import { eq, and, isNull } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { allowedEmails, apiTokens, users, userProfiles, safetyGuardrails } from "@/db/schema";
+import { authConfig } from "./auth.config";
 
 function getEnvEmailSet(envKey: string): Set<string> {
   return new Set(
@@ -20,7 +20,7 @@ export async function isEmailAllowed(email: string): Promise<boolean> {
   const allowed = getEnvEmailSet("ALLOWED_EMAILS");
   if (admins.has(normalized) || allowed.has(normalized)) return true;
 
-  if (!isDatabaseConfigured()) return process.env.ENABLE_DEMO_AUTH === "true";
+  if (!isDatabaseConfigured()) return false;
 
   try {
     const db = getDb();
@@ -58,19 +58,11 @@ export async function authenticateBearerToken(
   scope: "mcp" | "apple_health"
 ): Promise<{ userId: string; email: string } | null> {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    if (process.env.ENABLE_DEMO_AUTH === "true" && !isDatabaseConfigured()) {
-      return { userId: "demo-user", email: "you@example.com" };
-    }
     return null;
   }
 
   const rawToken = authHeader.slice("Bearer ".length).trim();
-  if (!rawToken) return null;
-
-  if (!isDatabaseConfigured()) {
-    if (process.env.ENABLE_DEMO_AUTH === "true") {
-      return { userId: "demo-user", email: "you@example.com" };
-    }
+  if (!rawToken || !isDatabaseConfigured()) {
     return null;
   }
 
@@ -104,16 +96,9 @@ export async function authenticateBearerToken(
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [
-    Google({
-      clientId: process.env.AUTH_GOOGLE_ID ?? "",
-      clientSecret: process.env.AUTH_GOOGLE_SECRET ?? "",
-    }),
-  ],
-  pages: {
-    signIn: "/signin",
-  },
+  ...authConfig,
   callbacks: {
+    ...authConfig.callbacks,
     async signIn({ user }) {
       if (!user.email) return false;
       const ok = await isEmailAllowed(user.email);
@@ -147,7 +132,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             }
           }
         } catch {
-          // Allow sign-in even if profile bootstrap runs later
+          return false;
         }
       }
       return true;
