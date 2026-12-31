@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -28,11 +28,26 @@ const HEATMAP_CELLS = [
 ];
 
 export default function ProgressPage() {
+  const [progress, setProgress] = useState(DEMO_PROGRESS);
   const [selectedExercise, setSelectedExercise] = useState(EXERCISES[0]);
   const [range, setRange] = useState<"4W" | "8W" | "12W" | "Block">("8W");
   const [filter, setFilter] = useState<"all" | "strength" | "cardio">("all");
 
-  const filteredSessions = DEMO_PROGRESS.recentSessions.filter((s) =>
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/progress");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.progress) setProgress(data.progress);
+        }
+      } catch {
+        // Keep starter data
+      }
+    })();
+  }, []);
+
+  const filteredSessions = progress.recentSessions.filter((s) =>
     filter === "all" ? true : s.type === filter
   );
 

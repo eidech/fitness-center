@@ -1,15 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Watch, RefreshCw, Heart, CheckCircle2, ShieldCheck } from "lucide-react";
 import { DEMO_CARDIO_SESSION, DEMO_PROFILE } from "@/lib/demo-data";
 import { EffortPicker } from "@/components/EffortPicker";
 
 export default function CardioSyncPage() {
+  const [session, setSession] = useState(DEMO_CARDIO_SESSION);
   const [effortRpe, setEffortRpe] = useState(DEMO_CARDIO_SESSION.sessionRpe);
   const [notes, setNotes] = useState(DEMO_CARDIO_SESSION.notes);
   const [manualMode, setManualMode] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/cardio");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.session) {
+            setSession(data.session);
+            setEffortRpe(data.session.sessionRpe ?? 6.5);
+            setNotes(data.session.notes ?? "");
+          }
+        }
+      } catch {
+        // Keep starter data
+      }
+    })();
+  }, []);
+
+  async function handleSave() {
+    await fetch("/api/cardio", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: session.id, sessionRpe: effortRpe, notes }),
+    });
+    setSaved(true);
+  }
 
   const shortcutHref = `shortcuts://run-shortcut?name=${encodeURIComponent(
     DEMO_PROFILE.appleShortcutName
@@ -175,7 +203,7 @@ export default function CardioSyncPage() {
 
         <button
           type="button"
-          onClick={() => setSaved(true)}
+          onClick={() => void handleSave()}
           className="w-full py-3 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors inline-flex items-center justify-center gap-2"
         >
           {saved ? (

@@ -1,4 +1,8 @@
-import { DEMO_PROFILE, DEMO_PROGRESS, DEMO_AI_PROPOSAL } from "./demo-data";
+import { desc, eq } from "drizzle-orm";
+import { getDb, isDatabaseConfigured } from "@/db";
+import { aiProposals, cardioSessions, healthMetrics, workouts } from "@/db/schema";
+import { loadUserProfileAndGuardrails } from "./current-user";
+import { DEMO_PROGRESS, DEMO_AI_PROPOSAL } from "./demo-data";
 import { validateProposedWorkout, type ProposedWorkout } from "./guardrails";
 import { generateQuickPlan } from "./quick-plan";
 
@@ -40,7 +44,10 @@ const MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        durationMinutes: { type: "number", description: "Available time (15-90, 15-min increments)" },
+        durationMinutes: {
+          type: "number",
+          description: "Available time (15-90, 15-min increments)",
+        },
         focus: { type: "string", enum: ["auto", "upper", "lower", "cardio"] },
         readiness: { type: "string", enum: ["fresh", "normal", "low"] },
       },
@@ -56,6 +63,17 @@ const MCP_TOOLS = [
       properties: {
         title: { type: "string" },
         rationale: { type: "string" },
+        diffs: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              exercise: { type: "string" },
+              before: { type: "string" },
+              after: { type: "string" },
+            },
+          },
+        },
         workout: {
           type: "object",
           description: "ProposedWorkout object with exercises and optional cardioFinisher",
@@ -79,7 +97,7 @@ export async function handleMcpJsonRpc(
       result: {
         protocolVersion: "2025-03-26",
         capabilities: { tools: {} },
-        serverInfo: { name: "fitness-center-mcp", version: "0.1.0" },
+        serverInfo: { name: "fitness-center-mcp", version: "0.2.0" },
       },
     };
   }
@@ -99,6 +117,8 @@ export async function handleMcpJsonRpc(
   if (body.method === "tools/call") {
     const toolName = String(body.params?.name ?? "");
     const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+    const profile = await loadUserProfileAndGuardrails(userContext.userId);
+    const hasLiveDb = isDatabaseConfigured() && userContext.userId !== "demo-user";
 
     switch (toolName) {
       case "get_user_profile_and_guardrails": {
@@ -109,14 +129,7 @@ export async function handleMcpJsonRpc(
             content: [
               {
                 type: "text",
-                text: JSON.stringify(
-                  {
-                    user: userContext.email,
-                    ...DEMO_PROFILE,
-                  },
-                  null,
-                  2
-                ),
+                text: JSON.stringify({ user: userContext.email, ...profile }, null, 2),
               },
             ],
           },
@@ -124,6 +137,18 @@ export async function handleMcpJsonRpc(
       }
 
       case "get_weekly_volume_and_readiness": {
+        let latestHealth = null;
+        if (hasLiveDb) {
+          const db = getDb();
+          const rows = await db
+            .select()
+            .from(healthMetrics)
+            .where(eq(healthMetrics.userId, userContext.userId))
+            .orderBy(desc(healthMetrics.syncedAt))
+            .limit(7);
+          latestHealth = rows;
+        }
+
         return {
           jsonrpc: "2.0",
           id,
@@ -135,7 +160,7 @@ export async function handleMcpJsonRpc(
                   {
                     kpis: DEMO_PROGRESS.kpis,
                     muscleVolume: DEMO_PROGRESS.muscleVolume,
-                    cardioTrend: DEMO_PROGRESS.cardioTrend,
+                    recentHealthMetrics: latestHealth,
                   },
                   null,
                   2
@@ -148,6 +173,35 @@ export async function handleMcpJsonRpc(
 
       case "get_workout_history": {
         const limit = typeof args.limit === "number" ? args.limit : 10;
+        if (hasLiveDb) {
+          const db = getDb();
+          const recentWorkouts = await db
+            .select()
+            .from(workouts)
+            .where(eq(workouts.userId, userContext.userId))
+            .orderBy(desc(workouts.createdAt))
+            .limit(limit);
+          const recentCardio = await db
+            .select()
+            .from(cardioSessions)
+            .where(eq(cardioSessions.userId, userContext.userId))
+            .orderBy(desc(cardioSessions.recordedAt))
+            .limit(limit);
+
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ recentWorkouts, recentCardio }, null, 2),
+                },
+              ],
+            },
+          };
+        }
+
         return {
           jsonrpc: "2.0",
           id,
@@ -178,10 +232,10 @@ export async function handleMcpJsonRpc(
           durationMinutes,
           focus,
           readiness,
-          primaryGoal: DEMO_PROFILE.primaryGoal,
-          equipment: DEMO_PROFILE.equipment,
-          medicalNotes: DEMO_PROFILE.medicalNotes,
-          guardrails: DEMO_PROFILE.guardrails,
+          primaryGoal: profile.primaryGoal,
+          equipment: profile.equipment,
+          medicalNotes: profile.medicalNotes,
+          guardrails: profile.guardrails,
         });
 
         return {
@@ -201,12 +255,17 @@ export async function handleMcpJsonRpc(
             id,
             result: {
               isError: true,
-              content: [{ type: "text", text: "Invalid workout payload: exercises array is required." }],
+              content: [
+                {
+                  type: "text",
+                  text: "Invalid workout payload: exercises array is required.",
+                },
+              ],
             },
           };
         }
 
-        const validation = validateProposedWorkout(workout, DEMO_PROFILE.guardrails);
+        const validation = validateProposedWorkout(workout, profile.guardrails);
         if (!validation.passed) {
           return {
             jsonrpc: "2.0",
@@ -231,6 +290,27 @@ export async function handleMcpJsonRpc(
           };
         }
 
+        let proposalId = `prop-${Date.now()}`;
+        if (hasLiveDb) {
+          const db = getDb();
+          const [inserted] = await db
+            .insert(aiProposals)
+            .values({
+              userId: userContext.userId,
+              status: "pending",
+              title: String(args.title ?? workout.title),
+              rationale: String(args.rationale ?? workout.rationale ?? ""),
+              diffs: Array.isArray(args.diffs)
+                ? (args.diffs as Array<{ exercise: string; before: string; after: string }>)
+                : [],
+              proposedWorkoutPayload: workout as unknown as Record<string, unknown>,
+              safetyVerified: true,
+              safetyChecks: validation.checks,
+            })
+            .returning({ id: aiProposals.id });
+          if (inserted) proposalId = inserted.id;
+        }
+
         return {
           jsonrpc: "2.0",
           id,
@@ -241,6 +321,7 @@ export async function handleMcpJsonRpc(
                 text: JSON.stringify(
                   {
                     status: "queued_for_user_approval",
+                    proposalId,
                     safetyVerified: true,
                     checks: validation.checks,
                     title: args.title,

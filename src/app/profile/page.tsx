@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Target,
   ShieldCheck,
@@ -10,8 +10,11 @@ import {
   Check,
   Users,
   RefreshCw,
+  Plus,
+  Trash2,
+  Save,
 } from "lucide-react";
-import { DEMO_PROFILE } from "@/lib/demo-data";
+import { DEMO_PROFILE, type DemoUserProfile } from "@/lib/demo-data";
 
 const GOALS = [
   { id: "hypertrophy", label: "Hypertrophy" },
@@ -20,14 +23,27 @@ const GOALS = [
   { id: "longevity", label: "Longevity" },
 ] as const;
 
+interface ApiTokenItem {
+  id: string;
+  name: string;
+  scope: "mcp" | "apple_health";
+  tokenPrefix: string;
+  lastUsedAt?: string | null;
+}
+
 export default function ProfilePage() {
-  const [goal, setGoal] = useState(DEMO_PROFILE.primaryGoal);
-  const [effortDisplay, setEffortDisplay] = useState(DEMO_PROFILE.effortDisplay);
+  const [profile, setProfile] = useState<DemoUserProfile>(DEMO_PROFILE);
+  const [allowlist, setAllowlist] = useState<string[]>([DEMO_PROFILE.email]);
+  const [tokens, setTokens] = useState<ApiTokenItem[]>([]);
+  const [newlyCreatedToken, setNewlyCreatedToken] = useState<{
+    scope: string;
+    rawToken: string;
+  } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [allowlist, setAllowlist] = useState([
-    "you@example.com",
-  ]);
+  const [newEquipment, setNewEquipment] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const appOrigin =
     typeof window !== "undefined"
@@ -36,8 +52,30 @@ export default function ProfilePage() {
   const mcpEndpoint = `${appOrigin}/api/mcp`;
   const appleHealthEndpoint = `${appOrigin}/api/integrations/apple-health`;
   const shortcutHref = `shortcuts://run-shortcut?name=${encodeURIComponent(
-    DEMO_PROFILE.appleShortcutName
+    profile.appleShortcutName
   )}`;
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [profRes, tokRes] = await Promise.all([
+          fetch("/api/profile"),
+          fetch("/api/tokens"),
+        ]);
+        if (profRes.ok) {
+          const data = await profRes.json();
+          if (data.profile) setProfile(data.profile);
+          if (Array.isArray(data.allowlist)) setAllowlist(data.allowlist);
+        }
+        if (tokRes.ok) {
+          const data = await tokRes.json();
+          if (Array.isArray(data.tokens)) setTokens(data.tokens);
+        }
+      } catch {
+        // Fallback to starter state
+      }
+    })();
+  }, []);
 
   function copyValue(key: string, val: string) {
     void navigator.clipboard?.writeText(val);
@@ -45,32 +83,123 @@ export default function ProfilePage() {
     setTimeout(() => setCopiedField(null), 1800);
   }
 
-  function addAllowlistEmail(e: React.FormEvent) {
+  async function saveProfile(extra?: Record<string, unknown>) {
+    setSaving(true);
+    setSavedMsg(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryGoal: profile.primaryGoal,
+          secondaryFocus: profile.secondaryFocus,
+          weeklyTargetSessions: profile.weeklyTargetSessions,
+          effortDisplay: profile.effortDisplay,
+          equipment: profile.equipment,
+          medicalNotes: profile.medicalNotes,
+          appleShortcutName: profile.appleShortcutName,
+          guardrails: profile.guardrails,
+          ...extra,
+        }),
+      });
+      if (res.ok) {
+        setSavedMsg("Profile & safety guardrails saved.");
+        setTimeout(() => setSavedMsg(null), 2500);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createToken(scope: "mcp" | "apple_health") {
+    const name = scope === "mcp" ? "Gemini Remote MCP" : "Apple Watch Shortcut";
+    const res = await fetch("/api/tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, scope }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setNewlyCreatedToken({ scope, rawToken: data.rawToken });
+      setTokens((prev) => [
+        {
+          id: data.id,
+          name: data.name,
+          scope: data.scope,
+          tokenPrefix: data.tokenPrefix,
+        },
+        ...prev,
+      ]);
+    }
+  }
+
+  async function revokeToken(tokenId: string) {
+    await fetch("/api/tokens", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tokenId }),
+    });
+    setTokens((prev) => prev.filter((t) => t.id !== tokenId));
+  }
+
+  async function addAllowlistEmail(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = inviteEmail.trim().toLowerCase();
     if (!cleaned || allowlist.includes(cleaned)) return;
     setAllowlist((prev) => [...prev, cleaned]);
     setInviteEmail("");
+    await saveProfile({ addAllowedEmail: cleaned });
   }
+
+  function addEquipmentItem(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = newEquipment.trim();
+    if (!cleaned || profile.equipment.includes(cleaned)) return;
+    setProfile((prev) => ({ ...prev, equipment: [...prev.equipment, cleaned] }));
+    setNewEquipment("");
+  }
+
+  const initials = profile.name
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
-      {/* User Header */}
-      <div className="p-5 rounded-2xl bg-surface-card border border-outline-variant flex items-center justify-between gap-4">
+      {/* User Header + Save Bar */}
+      <div className="p-5 rounded-2xl bg-surface-card border border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-primary text-on-primary font-display font-bold text-lg flex items-center justify-center">
-            DU
+            {initials || "DU"}
           </div>
           <div>
             <h1 className="font-display font-bold text-xl text-on-surface">
-              {DEMO_PROFILE.name}
+              {profile.name}
             </h1>
             <div className="text-xs text-secondary">
-              {DEMO_PROFILE.email} · Google OAuth · Admin
+              {profile.email} · Google OAuth · {profile.role}
             </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void saveProfile()}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors disabled:opacity-60"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>{saving ? "Saving..." : "Save Changes"}</span>
+        </button>
       </div>
+
+      {savedMsg && (
+        <div className="px-4 py-2.5 rounded-xl bg-success-container text-on-success-container text-xs font-semibold">
+          {savedMsg}
+        </div>
+      )}
 
       {/* Training Goals */}
       <section className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-4">
@@ -83,9 +212,9 @@ export default function ProfilePage() {
             <button
               key={g.id}
               type="button"
-              onClick={() => setGoal(g.id)}
+              onClick={() => setProfile((p) => ({ ...p, primaryGoal: g.id }))}
               className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
-                goal === g.id
+                profile.primaryGoal === g.id
                   ? "bg-primary text-on-primary border-primary"
                   : "bg-surface-low border-outline-variant text-on-surface hover:bg-surface-mid"
               }`}
@@ -94,10 +223,34 @@ export default function ProfilePage() {
             </button>
           ))}
         </div>
-        <div className="text-xs text-on-surface-variant">
-          Secondary Focus: <strong className="text-on-surface">{DEMO_PROFILE.secondaryFocus}</strong> ·{" "}
-          Target: <strong className="text-on-surface">{DEMO_PROFILE.weeklyTargetSessions} sessions / week</strong>.
-          Gemini adapts rep ranges, volume, and progression to this goal within your safety guardrails.
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label className="space-y-1">
+            <span className="font-semibold text-secondary">Secondary Focus</span>
+            <input
+              type="text"
+              value={profile.secondaryFocus}
+              onChange={(e) =>
+                setProfile((p) => ({ ...p, secondaryFocus: e.target.value }))
+              }
+              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3 py-2 text-on-surface"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold text-secondary">Weekly Target Sessions</span>
+            <input
+              type="number"
+              min={1}
+              max={14}
+              value={profile.weeklyTargetSessions}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  weeklyTargetSessions: Math.max(1, Number(e.target.value) || 1),
+                }))
+              }
+              className="w-full rounded-xl border border-outline-variant bg-surface-low px-3 py-2 font-mono-tabular text-on-surface"
+            />
+          </label>
         </div>
       </section>
 
@@ -110,37 +263,94 @@ export default function ProfilePage() {
               Safety Guardrails (Hard Enforced)
             </h2>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-semibold">
-            Active
-          </span>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={profile.guardrails.enabled}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  guardrails: { ...p.guardrails, enabled: e.target.checked },
+                }))
+              }
+              className="accent-primary"
+            />
+            <span>Enabled</span>
+          </label>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-surface-low">
-            <div className="text-secondary font-semibold">Effort Cap</div>
-            <div className="font-semibold text-on-surface mt-0.5">
-              2+ reps left (RPE ≤ {DEMO_PROFILE.guardrails.maxRpe} · Never to failure)
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-surface-low">
-            <div className="text-secondary font-semibold">Minimum Rep Floor</div>
-            <div className="font-semibold text-on-surface mt-0.5">
-              ≥ {DEMO_PROFILE.guardrails.minRepFloor} reps (Avoid maximal 1–5RM strain)
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-surface-low">
-            <div className="text-secondary font-semibold">Minimum Rest &amp; Cardio Cap</div>
-            <div className="font-semibold text-on-surface mt-0.5">
-              ≥ {DEMO_PROFILE.guardrails.minRestSeconds}s rest · HR ≤{" "}
-              {DEMO_PROFILE.guardrails.cardioMaxHrBpm} bpm ({DEMO_PROFILE.guardrails.cardioTargetZones})
-            </div>
-          </div>
-          <div className="p-3 rounded-xl bg-surface-low">
-            <div className="text-secondary font-semibold">Excluded Modalities</div>
-            <div className="font-semibold text-on-surface mt-0.5">
-              Heavy Isometrics · Valsalva Max Lifts
-            </div>
-          </div>
+          <label className="space-y-1 p-3 rounded-xl bg-surface-low">
+            <span className="text-secondary font-semibold">
+              Effort Cap (Max RPE · 7.5 = 2+ reps left)
+            </span>
+            <input
+              type="number"
+              step={0.5}
+              min={5}
+              max={10}
+              value={profile.guardrails.maxRpe}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  guardrails: { ...p.guardrails, maxRpe: Number(e.target.value) || 7.5 },
+                }))
+              }
+              className="w-full rounded-lg border border-outline-variant bg-surface-card px-2.5 py-1.5 font-mono-tabular"
+            />
+          </label>
+
+          <label className="space-y-1 p-3 rounded-xl bg-surface-low">
+            <span className="text-secondary font-semibold">Minimum Rep Floor</span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={profile.guardrails.minRepFloor}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  guardrails: { ...p.guardrails, minRepFloor: Number(e.target.value) || 8 },
+                }))
+              }
+              className="w-full rounded-lg border border-outline-variant bg-surface-card px-2.5 py-1.5 font-mono-tabular"
+            />
+          </label>
+
+          <label className="space-y-1 p-3 rounded-xl bg-surface-low">
+            <span className="text-secondary font-semibold">Minimum Rest (seconds)</span>
+            <input
+              type="number"
+              step={15}
+              min={30}
+              max={300}
+              value={profile.guardrails.minRestSeconds}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  guardrails: { ...p.guardrails, minRestSeconds: Number(e.target.value) || 90 },
+                }))
+              }
+              className="w-full rounded-lg border border-outline-variant bg-surface-card px-2.5 py-1.5 font-mono-tabular"
+            />
+          </label>
+
+          <label className="space-y-1 p-3 rounded-xl bg-surface-low">
+            <span className="text-secondary font-semibold">Cardio Max HR Cap (bpm)</span>
+            <input
+              type="number"
+              min={90}
+              max={210}
+              value={profile.guardrails.cardioMaxHrBpm}
+              onChange={(e) =>
+                setProfile((p) => ({
+                  ...p,
+                  guardrails: { ...p.guardrails, cardioMaxHrBpm: Number(e.target.value) || 142 },
+                }))
+              }
+              className="w-full rounded-lg border border-outline-variant bg-surface-card px-2.5 py-1.5 font-mono-tabular"
+            />
+          </label>
         </div>
 
         <div className="flex items-center justify-between pt-2 border-t border-outline-variant text-xs">
@@ -148,9 +358,9 @@ export default function ProfilePage() {
           <div className="inline-flex rounded-lg border border-outline-variant p-0.5 bg-surface-low">
             <button
               type="button"
-              onClick={() => setEffortDisplay("plain_english")}
+              onClick={() => setProfile((p) => ({ ...p, effortDisplay: "plain_english" }))}
               className={`px-2.5 py-1 rounded-md font-semibold ${
-                effortDisplay === "plain_english"
+                profile.effortDisplay === "plain_english"
                   ? "bg-primary text-on-primary"
                   : "text-secondary"
               }`}
@@ -159,9 +369,11 @@ export default function ProfilePage() {
             </button>
             <button
               type="button"
-              onClick={() => setEffortDisplay("rpe")}
+              onClick={() => setProfile((p) => ({ ...p, effortDisplay: "rpe" }))}
               className={`px-2.5 py-1 rounded-md font-semibold ${
-                effortDisplay === "rpe" ? "bg-primary text-on-primary" : "text-secondary"
+                profile.effortDisplay === "rpe"
+                  ? "bg-primary text-on-primary"
+                  : "text-secondary"
               }`}
             >
               Numeric RPE
@@ -169,9 +381,18 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-warning-container/45 border border-warning/20 text-xs text-on-warning-container">
-          <div className="font-semibold mb-0.5">Medical &amp; Injury Notes (Read by Gemini via MCP)</div>
-          <p>{DEMO_PROFILE.medicalNotes}</p>
+        <div className="space-y-1.5 text-xs">
+          <label className="font-semibold text-on-warning-container">
+            Medical &amp; Injury Notes (Stored Privately in Postgres · Read by Gemini via MCP)
+          </label>
+          <textarea
+            rows={3}
+            value={profile.medicalNotes}
+            onChange={(e) =>
+              setProfile((p) => ({ ...p, medicalNotes: e.target.value }))
+            }
+            className="w-full rounded-xl border border-warning/25 bg-warning-container/35 px-3.5 py-2.5 text-on-surface"
+          />
         </div>
       </section>
 
@@ -179,27 +400,75 @@ export default function ProfilePage() {
       <section className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-3">
         <h2 className="font-display font-bold text-lg">Equipment Profile</h2>
         <div className="flex flex-wrap gap-2">
-          {DEMO_PROFILE.equipment.map((eq) => (
-            <span
+          {profile.equipment.map((eq) => (
+            <button
               key={eq}
-              className="px-3 py-1.5 rounded-full bg-surface-low border border-outline-variant text-xs font-semibold text-on-surface"
+              type="button"
+              onClick={() =>
+                setProfile((p) => ({
+                  ...p,
+                  equipment: p.equipment.filter((item) => item !== eq),
+                }))
+              }
+              className="px-3 py-1.5 rounded-full bg-surface-low border border-outline-variant text-xs font-semibold text-on-surface hover:bg-error-container/50"
+              title="Click to remove"
             >
-              {eq}
-            </span>
+              {eq} ×
+            </button>
           ))}
         </div>
+        <form onSubmit={addEquipmentItem} className="flex gap-2">
+          <input
+            type="text"
+            placeholder="Add equipment (e.g. Cable Machine)"
+            value={newEquipment}
+            onChange={(e) => setNewEquipment(e.target.value)}
+            className="flex-1 rounded-xl border border-outline-variant bg-surface-low px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-2 rounded-xl bg-surface-low border border-outline-variant text-xs font-semibold hover:bg-surface-mid"
+          >
+            Add
+          </button>
+        </form>
       </section>
+
+      {/* Newly Generated Token Banner (Shown Once) */}
+      {newlyCreatedToken && (
+        <div className="p-4 rounded-2xl bg-tertiary-container border border-tertiary/30 space-y-2">
+          <div className="text-xs font-bold text-on-tertiary-container">
+            New {newlyCreatedToken.scope === "mcp" ? "MCP" : "Apple Health"} Bearer Token (copy now — shown once):
+          </div>
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-card font-mono-tabular text-xs">
+            <span className="truncate">{newlyCreatedToken.rawToken}</span>
+            <button
+              type="button"
+              onClick={() => copyValue("newTok", newlyCreatedToken.rawToken)}
+              className="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-xs font-semibold shrink-0"
+            >
+              {copiedField === "newTok" ? "Copied" : "Copy"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Remote MCP Connection & Apple Watch Webhook */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <section className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-3">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-tertiary" />
-            <h2 className="font-display font-bold text-base">Remote MCP Connection</h2>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-tertiary" />
+              <h2 className="font-display font-bold text-base">Remote MCP Connection</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => void createToken("mcp")}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-tertiary-container text-on-tertiary-container text-[11px] font-semibold"
+            >
+              <Plus className="w-3 h-3" /> New Key
+            </button>
           </div>
-          <p className="text-xs text-on-surface-variant">
-            Connect Gemini over HTTPS (Streamable HTTP) using your per-user Bearer token.
-          </p>
           <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-low border border-outline-variant font-mono-tabular text-[11px]">
             <span className="truncate">{mcpEndpoint}</span>
             <button
@@ -207,8 +476,31 @@ export default function ProfilePage() {
               onClick={() => copyValue("mcp", mcpEndpoint)}
               className="p-1.5 rounded-lg hover:bg-surface-card text-secondary shrink-0"
             >
-              {copiedField === "mcp" ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedField === "mcp" ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
             </button>
+          </div>
+          <div className="space-y-1.5">
+            {tokens
+              .filter((t) => t.scope === "mcp")
+              .map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-surface-low"
+                >
+                  <span className="font-mono-tabular text-secondary">{t.tokenPrefix}••••</span>
+                  <button
+                    type="button"
+                    onClick={() => void revokeToken(t.id)}
+                    className="text-error hover:underline inline-flex items-center gap-1 text-[11px]"
+                  >
+                    <Trash2 className="w-3 h-3" /> Revoke
+                  </button>
+                </div>
+              ))}
           </div>
         </section>
 
@@ -218,6 +510,13 @@ export default function ProfilePage() {
               <Watch className="w-4 h-4 text-primary" />
               <h2 className="font-display font-bold text-base">Apple Watch &amp; Health Sync</h2>
             </div>
+            <button
+              type="button"
+              onClick={() => void createToken("apple_health")}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-tint text-primary text-[11px] font-semibold"
+            >
+              <Plus className="w-3 h-3" /> New Key
+            </button>
           </div>
           <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-low border border-outline-variant font-mono-tabular text-[11px]">
             <span className="truncate">{appleHealthEndpoint}</span>
@@ -226,8 +525,31 @@ export default function ProfilePage() {
               onClick={() => copyValue("ah", appleHealthEndpoint)}
               className="p-1.5 rounded-lg hover:bg-surface-card text-secondary shrink-0"
             >
-              {copiedField === "ah" ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedField === "ah" ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
             </button>
+          </div>
+          <div className="space-y-1.5">
+            {tokens
+              .filter((t) => t.scope === "apple_health")
+              .map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-surface-low"
+                >
+                  <span className="font-mono-tabular text-secondary">{t.tokenPrefix}••••</span>
+                  <button
+                    type="button"
+                    onClick={() => void revokeToken(t.id)}
+                    className="text-error hover:underline inline-flex items-center gap-1 text-[11px]"
+                  >
+                    <Trash2 className="w-3 h-3" /> Revoke
+                  </button>
+                </div>
+              ))}
           </div>
           <a
             href={shortcutHref}

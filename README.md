@@ -19,14 +19,13 @@ npm run dev
 ```
 
 ## Self-Hosting with Docker Compose + Cloudflared
-1. Copy `.env.example` to `.env` and fill in `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ADMIN_EMAILS`, `ALLOWED_EMAILS`, `POSTGRES_PASSWORD`, and `GEMINI_API_KEY`.
-2. Start the stack:
-   ```bash
-   docker compose up -d --build
+1. Copy `.env.example` to `.env` on your server and fill in `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ADMIN_EMAILS`, `ALLOWED_EMAILS`, `POSTGRES_PASSWORD`, and `GEMINI_API_KEY`.
+2. Deploy or update from your workstation over SSH:
+   ```powershell
+   # First deploy (also seeds the shared exercise library):
+   .\scripts\deploy.ps1 -SshHost <your-ssh-host> -RemoteDir "~/docker/fitness-center" -SeedDb
+
+   # Subsequent updates:
+   .\scripts\deploy.ps1 -SshHost <your-ssh-host> -RemoteDir "~/docker/fitness-center"
    ```
-3. Push the Drizzle schema and seed the shared exercise library:
-   ```bash
-   docker compose exec app npx drizzle-kit push
-   docker compose exec app npm run db:seed
-   ```
-4. Point your Cloudflared tunnel hostname (e.g. `fit.example.com`) to `http://localhost:3080`.
+3. Point your Cloudflared Published Application route (e.g. `fit.example.com`) to `http://localhost:3080` (or `http://fitness-center-app:3000` if `cloudflared` shares the Docker network).

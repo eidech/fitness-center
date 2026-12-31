@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { DEMO_PROFILE } from "@/lib/demo-data";
+import { getCurrentUser, loadUserProfileAndGuardrails } from "@/lib/current-user";
 import { generateQuickPlan } from "@/lib/quick-plan";
 
 const QuickPlanBodySchema = z.object({
@@ -11,18 +11,24 @@ const QuickPlanBodySchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const body = await req.json();
     const parsed = QuickPlanBodySchema.parse(body);
+    const profile = await loadUserProfileAndGuardrails(user.id);
 
     const result = await generateQuickPlan({
       durationMinutes: parsed.durationMinutes,
       focus: parsed.focus,
       readiness: parsed.readiness,
-      primaryGoal: parsed.primaryGoal ?? DEMO_PROFILE.primaryGoal,
-      equipment: DEMO_PROFILE.equipment,
-      medicalNotes: DEMO_PROFILE.medicalNotes,
-      guardrails: DEMO_PROFILE.guardrails,
+      primaryGoal: parsed.primaryGoal ?? profile.primaryGoal,
+      equipment: profile.equipment,
+      medicalNotes: profile.medicalNotes,
+      guardrails: profile.guardrails,
     });
 
     return NextResponse.json(result);
