@@ -35,6 +35,7 @@ interface ProgressPayload {
     effort: string;
     hr: string;
     safe: boolean;
+    needsReview?: boolean;
   }>;
 }
 
@@ -220,9 +221,15 @@ export default function ProgressPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 rounded-full bg-surface-low font-medium text-on-surface">
-                        {s.effort}
-                      </span>
+                      {s.needsReview ? (
+                        <span className="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-semibold">
+                          Add note
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-surface-low font-medium text-on-surface">
+                          {s.effort}
+                        </span>
+                      )}
                       {s.safe && <CheckCircle2 className="w-4 h-4 text-success" />}
                       <ChevronRight className="w-4 h-4 text-secondary" />
                     </div>

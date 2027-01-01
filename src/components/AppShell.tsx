@@ -9,7 +9,6 @@ import {
   Activity,
   User,
   Sparkles,
-  Watch,
   Wifi,
   WifiOff,
   ShieldCheck,
@@ -20,7 +19,6 @@ const DESKTOP_NAV = [
   { href: "/plan", label: "Plan & Proposals", icon: Calendar },
   { href: "/quick-plan", label: "Quick Plan", icon: Sparkles },
   { href: "/workout", label: "Active Workout", icon: Dumbbell },
-  { href: "/workout/cardio", label: "Cardio · Watch", icon: Watch },
   { href: "/progress", label: "Progress", icon: Activity },
   { href: "/profile", label: "Profile & MCP", icon: User },
 ];

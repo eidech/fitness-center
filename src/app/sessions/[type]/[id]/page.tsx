@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Heart, ShieldCheck, Dumbbell, Watch, FileText } from "lucide-react";
-import { formatCardioEffort, formatStrengthEffort } from "@/lib/effort";
+import { ArrowLeft, Heart, ShieldCheck, Dumbbell, Watch, FileText, CheckCircle2 } from "lucide-react";
+import { formatStrengthEffort } from "@/lib/effort";
+import { EffortPicker } from "@/components/EffortPicker";
 
 interface CardioDetail {
   id: string;
@@ -54,6 +55,10 @@ export default function SessionDetailPage() {
   const [effortDisplay, setEffortDisplay] = useState<"plain_english" | "rpe">("plain_english");
   const [cardio, setCardio] = useState<CardioDetail | null>(null);
   const [strength, setStrength] = useState<StrengthDetail | null>(null);
+  const [editRpe, setEditRpe] = useState<number>(6.5);
+  const [editNotes, setEditNotes] = useState<string>("");
+  const [savingCardio, setSavingCardio] = useState(false);
+  const [savedCardio, setSavedCardio] = useState(false);
 
   useEffect(() => {
     if (!params?.type || !params?.id) return;
@@ -67,7 +72,11 @@ export default function SessionDetailPage() {
         }
         const data = await res.json();
         if (data.effortDisplay) setEffortDisplay(data.effortDisplay);
-        if (data.type === "cardio") setCardio(data.session);
+        if (data.type === "cardio") {
+          setCardio(data.session);
+          setEditRpe(data.session.sessionRpe ?? 6.5);
+          setEditNotes(data.session.notes ?? "");
+        }
         if (data.type === "strength") setStrength(data.session);
       } catch {
         setError("Failed to load session log.");
@@ -76,6 +85,32 @@ export default function SessionDetailPage() {
       }
     })();
   }, [params?.type, params?.id]);
+
+  async function saveCardioFeedback() {
+    if (!cardio) return;
+    setSavingCardio(true);
+    setSavedCardio(false);
+    try {
+      const res = await fetch("/api/cardio", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: cardio.id,
+          sessionRpe: editRpe,
+          notes: editNotes,
+        }),
+      });
+      if (res.ok) {
+        setCardio((prev) =>
+          prev ? { ...prev, sessionRpe: editRpe, notes: editNotes } : prev
+        );
+        setSavedCardio(true);
+        setTimeout(() => setSavedCardio(false), 2500);
+      }
+    } finally {
+      setSavingCardio(false);
+    }
+  }
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
@@ -194,22 +229,43 @@ export default function SessionDetailPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-outline-variant text-xs">
-              <span className="font-semibold text-secondary">Recorded Effort</span>
-              <span className="px-2.5 py-1 rounded-full bg-primary-tint text-primary font-semibold">
-                {formatCardioEffort(cardio.sessionRpe, effortDisplay)}
-              </span>
-            </div>
           </section>
 
-          <section className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-secondary">
-              <FileText className="w-3.5 h-3.5" />
-              <span>Saved Notes</span>
+          <section className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-4">
+            <EffortPicker
+              mode="cardio"
+              valueRpe={editRpe}
+              maxRpe={7.5}
+              onChange={setEditRpe}
+            />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-secondary">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Notes for Gemini</span>
+              </div>
+              <textarea
+                rows={3}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="How did this run feel? Any breathing or pacing notes..."
+                className="w-full rounded-xl border border-outline-variant bg-surface-low px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
+              />
             </div>
-            <p className="text-sm text-on-surface whitespace-pre-wrap">
-              {cardio.notes || "No notes saved for this session."}
-            </p>
+            <button
+              type="button"
+              disabled={savingCardio}
+              onClick={() => void saveCardioFeedback()}
+              className="w-full py-3 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {savedCardio ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Saved to Postgres</span>
+                </>
+              ) : (
+                <span>{savingCardio ? "Saving..." : "Save Effort & Notes"}</span>
+              )}
+            </button>
           </section>
         </>
       ) : strength ? (

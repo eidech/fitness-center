@@ -123,6 +123,7 @@ export async function GET() {
       effort: formatCardioEffort(c.sessionRpe, profile.effortDisplay),
       hr: c.avgHrBpm ? `${c.avgHrBpm} / ${c.maxHrBpm ?? c.avgHrBpm} bpm` : "—",
       safe: isCardioSafe(c.maxHrBpm),
+      needsReview: c.sessionRpe == null && !c.notes,
     })),
   ].slice(0, 10);
 

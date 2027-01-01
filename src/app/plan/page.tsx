@@ -173,11 +173,11 @@ export default function PlanPage() {
                 Recent &amp; Scheduled Workouts
               </h2>
               <Link
-                href="/workout/cardio"
+                href="/progress"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary hover:underline"
               >
                 <Watch className="w-3.5 h-3.5" />
-                <span>Apple Watch Cardio Sync</span>
+                <span>View Cardio &amp; History</span>
               </Link>
             </div>
 
