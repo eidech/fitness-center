@@ -1,30 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { authenticateBearerToken } from "@/lib/auth";
-import { DEFAULT_BP_SAFE_GUARDRAILS } from "@/lib/guardrails";
+import { loadUserProfileAndGuardrails } from "@/lib/current-user";
+import { parseAppleHealthPayload } from "@/lib/apple-health-parser";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { cardioSessions, healthMetrics } from "@/db/schema";
 
-const AppleHealthPayloadSchema = z.object({
-  title: z.string().optional(),
-  mode: z.enum(["steady_state", "intervals"]).optional(),
-  durationSeconds: z.number().positive().optional(),
-  distanceMiles: z.number().nonnegative().optional(),
-  avgHrBpm: z.number().positive().optional(),
-  maxHrBpm: z.number().positive().optional(),
-  restingHrBpm: z.number().positive().optional(),
-  hrvMs: z.number().positive().optional(),
-  zone1Min: z.number().nonnegative().optional(),
-  zone2Min: z.number().nonnegative().optional(),
-  zone3Min: z.number().nonnegative().optional(),
-  zone4PlusMin: z.number().nonnegative().optional(),
-  recordedAt: z.string().optional(),
-  notes: z.string().optional(),
-});
-
 /**
- * Webhook endpoint compatible with both the 1-tap iOS Shortcut ("Sync Fitness Center")
- * and Health Auto Export background pushes.
+ * Webhook endpoint compatible with Health Auto Export (REST API JSON v2)
+ * and flat iOS Shortcut JSON pushes.
  */
 export async function POST(req: NextRequest) {
   const user = await authenticateBearerToken(
@@ -40,54 +24,81 @@ export async function POST(req: NextRequest) {
 
   try {
     const raw = await req.json();
-    const parsed = AppleHealthPayloadSchema.parse(raw);
+    const profile = await loadUserProfileAndGuardrails(user.userId);
+    const hrCap = profile.guardrails.cardioMaxHrBpm;
+    const parsed = parseAppleHealthPayload(raw, hrCap);
 
-    const hrCap = DEFAULT_BP_SAFE_GUARDRAILS.cardioMaxHrBpm;
-    const safetyPassed = parsed.maxHrBpm ? parsed.maxHrBpm <= hrCap : true;
+    let workoutsInserted = 0;
+    let workoutsSkipped = 0;
+    let metricsInserted = 0;
 
-    const avgPaceSecPerMi =
-      parsed.durationSeconds && parsed.distanceMiles && parsed.distanceMiles > 0
-        ? Math.round(parsed.durationSeconds / parsed.distanceMiles)
-        : undefined;
-
-    if (isDatabaseConfigured() && user.userId !== "demo-user") {
+    if (isDatabaseConfigured()) {
       const db = getDb();
-      if (parsed.durationSeconds) {
+
+      for (const w of parsed.workouts) {
+        // Deduplicate overlapping Health Auto Export pushes by (userId, recordedAt, durationSeconds)
+        const existing = await db
+          .select({ id: cardioSessions.id })
+          .from(cardioSessions)
+          .where(
+            and(
+              eq(cardioSessions.userId, user.userId),
+              eq(cardioSessions.recordedAt, w.recordedAt),
+              eq(cardioSessions.durationSeconds, w.durationSeconds)
+            )
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          workoutsSkipped += 1;
+          continue;
+        }
+
+        const avgPaceSecPerMi =
+          w.distanceMiles && w.distanceMiles > 0
+            ? Math.round(w.durationSeconds / w.distanceMiles)
+            : undefined;
+        const safetyPassed = w.maxHrBpm ? w.maxHrBpm <= hrCap : true;
+
         await db.insert(cardioSessions).values({
           userId: user.userId,
-          title: parsed.title ?? "Apple Watch Cardio Session",
-          mode: parsed.mode ?? "steady_state",
+          title: w.title,
+          mode: w.mode,
           source: "apple_health",
-          durationSeconds: Math.round(parsed.durationSeconds),
-          distanceMiles: parsed.distanceMiles,
+          durationSeconds: w.durationSeconds,
+          distanceMiles: w.distanceMiles,
           avgPaceSecPerMi,
-          avgHrBpm: parsed.avgHrBpm ? Math.round(parsed.avgHrBpm) : undefined,
-          maxHrBpm: parsed.maxHrBpm ? Math.round(parsed.maxHrBpm) : undefined,
-          zone1Min: parsed.zone1Min ?? 0,
-          zone2Min: parsed.zone2Min ?? 0,
-          zone3Min: parsed.zone3Min ?? 0,
-          zone4PlusMin: parsed.zone4PlusMin ?? 0,
+          avgHrBpm: w.avgHrBpm,
+          maxHrBpm: w.maxHrBpm,
+          zone1Min: w.zone1Min,
+          zone2Min: w.zone2Min,
+          zone3Min: w.zone3Min,
+          zone4PlusMin: w.zone4PlusMin,
           safetyPassed,
-          notes: parsed.notes,
-          recordedAt: parsed.recordedAt ? new Date(parsed.recordedAt) : new Date(),
+          notes: w.notes,
+          recordedAt: w.recordedAt,
         });
+        workoutsInserted += 1;
       }
 
-      if (parsed.restingHrBpm || parsed.hrvMs) {
-        const today = new Date().toISOString().slice(0, 10);
+      for (const m of parsed.metrics) {
         await db.insert(healthMetrics).values({
           userId: user.userId,
-          date: today,
-          restingHrBpm: parsed.restingHrBpm ? Math.round(parsed.restingHrBpm) : undefined,
-          hrvMs: parsed.hrvMs ? Math.round(parsed.hrvMs) : undefined,
+          date: m.date,
+          restingHrBpm: m.restingHrBpm,
+          hrvMs: m.hrvMs,
+          activeCalories: m.activeCalories,
           source: "apple_health",
         });
+        metricsInserted += 1;
       }
     }
 
     return NextResponse.json({
       synced: true,
-      safetyPassed,
+      workoutsInserted,
+      workoutsSkipped,
+      metricsInserted,
       hrCapBpm: hrCap,
       syncedAt: new Date().toISOString(),
     });
