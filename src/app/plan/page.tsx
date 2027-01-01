@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Sparkles,
   Check,
@@ -11,8 +12,10 @@ import {
   Target,
   Watch,
   Dumbbell,
+  Play,
 } from "lucide-react";
 import { SafetyVerifiedBadge } from "@/components/SafetyBadge";
+import type { ProposedWorkout } from "@/lib/guardrails";
 
 interface ProfileSummary {
   primaryGoal: string;
@@ -28,6 +31,7 @@ interface ProposalRecord {
   safetyVerified: boolean;
   safetyChecks: string[];
   diffs: Array<{ exercise: string; before: string; after: string }>;
+  proposedWorkoutPayload?: ProposedWorkout | null;
 }
 
 interface WorkoutRecord {
@@ -40,6 +44,7 @@ interface WorkoutRecord {
 }
 
 export default function PlanPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [proposals, setProposals] = useState<ProposalRecord[]>([]);
   const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
@@ -91,6 +96,15 @@ export default function PlanPage() {
     } finally {
       setSavingId(null);
     }
+  }
+
+  function startProposalWorkout(proposal: ProposalRecord) {
+    if (!proposal.proposedWorkoutPayload) return;
+    window.sessionStorage.setItem(
+      "fc_active_quick_plan",
+      JSON.stringify(proposal.proposedWorkoutPayload)
+    );
+    router.push("/workout?from=proposal");
   }
 
   const goalLabel = profile
@@ -285,6 +299,28 @@ export default function PlanPage() {
                 </div>
               )}
 
+              {activeProposal.diffs.length === 0 &&
+                activeProposal.proposedWorkoutPayload?.exercises &&
+                activeProposal.proposedWorkoutPayload.exercises.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                      Workout Exercises
+                    </div>
+                    {activeProposal.proposedWorkoutPayload.exercises.map((ex) => (
+                      <div
+                        key={ex.name}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-low border border-outline-variant/70 text-xs"
+                      >
+                        <span className="font-semibold text-on-surface">{ex.name}</span>
+                        <span className="font-mono-tabular text-secondary shrink-0">
+                          {ex.workingSets} × {ex.targetReps}
+                          {ex.targetWeightLbs ? ` @ ${ex.targetWeightLbs} lbs` : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
               {activeProposal.status === "pending" && (
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <button
@@ -316,6 +352,18 @@ export default function PlanPage() {
                   </button>
                 </div>
               )}
+
+              {activeProposal.status === "accepted" &&
+                activeProposal.proposedWorkoutPayload && (
+                  <button
+                    type="button"
+                    onClick={() => startProposalWorkout(activeProposal)}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors"
+                  >
+                    <Play className="w-4 h-4" />
+                    <span>Start This Workout</span>
+                  </button>
+                )}
             </div>
           ) : (
             <div className="p-5 rounded-2xl bg-surface-card border border-outline-variant space-y-3">
