@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  if (pathname === "/signin") {
+  if (pathname === "/signin" || pathname.startsWith("/oauth/")) {
     return <>{children}</>;
   }
 

@@ -5,21 +5,26 @@ import { authConfig } from "@/lib/auth.config";
 const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PATHS = ["/signin", "/api/health", "/manifest.webmanifest"];
-const BEARER_AUTH_PREFIXES = ["/api/mcp", "/api/integrations/apple-health"];
+const PUBLIC_PREFIXES = [
+  "/api/auth",
+  "/.well-known/",
+  "/api/oauth/",
+  "/api/mcp",
+  "/api/integrations/apple-health",
+];
 
 export default auth((req) => {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
 
-  // Always allow Auth.js OAuth callbacks and explicit public paths
+  // Always allow Auth.js OAuth callbacks, OAuth discovery/DCR/token, and Bearer-protected endpoints
   if (
-    pathname.startsWith("/api/auth") ||
     PUBLIC_PATHS.includes(pathname) ||
-    BEARER_AUTH_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   ) {
     return NextResponse.next();
   }
 
-  // Require valid Google OAuth session for everything else
+  // Require valid Google OAuth session for everything else (including /oauth/authorize consent!)
   if (!req.auth?.user) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -31,7 +36,7 @@ export default auth((req) => {
       process.env.NEXT_PUBLIC_APP_URL ||
       (forwardedHost ? `${forwardedProto}://${forwardedHost}` : req.nextUrl.origin);
     const signInUrl = new URL("/signin", externalOrigin);
-    signInUrl.searchParams.set("callbackUrl", pathname);
+    signInUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(signInUrl);
   }
 
