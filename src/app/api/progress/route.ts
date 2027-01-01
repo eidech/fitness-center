@@ -91,7 +91,10 @@ export async function GET() {
     status: sets >= 8 ? "On Track" : "Ready",
   }));
 
-  const hrBreaches = recentCardio.filter((c) => !c.safetyPassed).length;
+  const hrCap = profile.guardrails.cardioMaxHrBpm;
+  const isCardioSafe = (maxHrBpm: number | null | undefined) =>
+    !maxHrBpm || maxHrBpm <= hrCap;
+  const hrBreaches = recentCardio.filter((c) => !isCardioSafe(c.maxHrBpm)).length;
   const totalWeeklySessions = weeklyWorkoutIds.length + weeklyCardioCount;
 
   const recentSessions = [
@@ -119,7 +122,7 @@ export async function GET() {
       duration: `${Math.round(c.durationSeconds / 60)}m`,
       effort: formatCardioEffort(c.sessionRpe, profile.effortDisplay),
       hr: c.avgHrBpm ? `${c.avgHrBpm} / ${c.maxHrBpm ?? c.avgHrBpm} bpm` : "—",
-      safe: c.safetyPassed,
+      safe: isCardioSafe(c.maxHrBpm),
     })),
   ].slice(0, 10);
 

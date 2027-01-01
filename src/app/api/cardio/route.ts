@@ -80,7 +80,8 @@ export async function GET() {
       avgHrBpm: latest.avgHrBpm ?? 0,
       maxHrBpm: latest.maxHrBpm ?? 0,
       hrCapBpm: profile.guardrails.cardioMaxHrBpm,
-      safetyPassed: latest.safetyPassed,
+      safetyPassed:
+        !latest.maxHrBpm || latest.maxHrBpm <= profile.guardrails.cardioMaxHrBpm,
       zones: [
         { label: "Zone 1", minutes: Math.round(z1), pct: Math.round((z1 / totalZoneMin) * 100), color: "bg-secondary-container" },
         { label: "Zone 2", minutes: Math.round(z2), pct: Math.round((z2 / totalZoneMin) * 100), color: "bg-primary" },

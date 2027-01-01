@@ -192,8 +192,18 @@ export default function CardioSyncPage() {
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-success-container text-on-success-container text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4 text-success shrink-0" />
+          <div
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-semibold ${
+              session.safetyPassed
+                ? "bg-success-container text-on-success-container"
+                : "bg-warning-container text-on-warning-container"
+            }`}
+          >
+            <ShieldCheck
+              className={`w-4 h-4 shrink-0 ${
+                session.safetyPassed ? "text-success" : "text-warning"
+              }`}
+            />
             <span>
               {session.maxHrBpm > 0
                 ? `Cardio Guardrail ${session.safetyPassed ? "Passed" : "Flagged"} · Max ${session.maxHrBpm} bpm (Cap ${hrCapBpm} bpm)`
