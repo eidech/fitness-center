@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Sparkles,
   Dumbbell,
+  X,
 } from "lucide-react";
 import { DEFAULT_BP_SAFE_GUARDRAILS, type ProposedWorkout } from "@/lib/guardrails";
 import { GuardrailBanner } from "@/components/SafetyBadge";
@@ -40,6 +41,7 @@ export default function ActiveWorkoutPage() {
   const [minRest, setMinRest] = useState(DEFAULT_BP_SAFE_GUARDRAILS.minRestSeconds);
   const [cardioDone, setCardioDone] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [online, setOnline] = useState(true);
 
   useEffect(() => {
@@ -115,6 +117,18 @@ export default function ActiveWorkoutPage() {
     setExercises([]);
     setCardioFinisher(null);
     setElapsedSec(0);
+    setSavedBanner(null);
+    setConfirmDiscard(false);
+  }
+
+  function discardWorkout() {
+    window.sessionStorage.removeItem("fc_active_quick_plan");
+    setTitle(null);
+    setExercises([]);
+    setCardioFinisher(null);
+    setElapsedSec(0);
+    setSavedBanner(null);
+    setConfirmDiscard(false);
   }
 
   function addExercise(e: React.FormEvent) {
@@ -295,14 +309,48 @@ export default function ActiveWorkoutPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void finishWorkout()}
-          className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors"
-        >
-          Finish
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setConfirmDiscard(true)}
+            className="px-3 py-2 rounded-xl bg-surface-low border border-outline-variant text-secondary text-xs font-semibold hover:bg-error-container/50 hover:text-error transition-colors inline-flex items-center gap-1"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>Discard</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void finishWorkout()}
+            className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors"
+          >
+            Finish
+          </button>
+        </div>
       </div>
+
+      {confirmDiscard && (
+        <div className="p-3.5 rounded-xl bg-error-container/60 border border-error/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-on-error-container">
+            Discard this workout? Unsaved sets will not be logged.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDiscard(false)}
+              className="px-3 py-1.5 rounded-lg bg-surface-card border border-outline-variant text-on-surface font-semibold"
+            >
+              Keep Going
+            </button>
+            <button
+              type="button"
+              onClick={discardWorkout}
+              className="px-3 py-1.5 rounded-lg bg-error text-on-error font-semibold"
+            >
+              Discard Workout
+            </button>
+          </div>
+        </div>
+      )}
 
       <GuardrailBanner text={guardrailCue} />
 

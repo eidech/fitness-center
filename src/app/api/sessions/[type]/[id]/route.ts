@@ -110,3 +110,44 @@ export async function GET(
 
   return NextResponse.json({ error: "Invalid session type" }, { status: 400 });
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ type: string; id: string }> }
+) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { type, id } = await context.params;
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ error: "Database not configured" }, { status: 500 });
+  }
+
+  const db = getDb();
+
+  if (type === "cardio") {
+    const deleted = await db
+      .delete(cardioSessions)
+      .where(and(eq(cardioSessions.id, id), eq(cardioSessions.userId, user.id)))
+      .returning({ id: cardioSessions.id });
+    if (deleted.length === 0) {
+      return NextResponse.json({ error: "Cardio session not found" }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true, id });
+  }
+
+  if (type === "strength") {
+    const deleted = await db
+      .delete(workouts)
+      .where(and(eq(workouts.id, id), eq(workouts.userId, user.id)))
+      .returning({ id: workouts.id });
+    if (deleted.length === 0) {
+      return NextResponse.json({ error: "Workout not found" }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true, id });
+  }
+
+  return NextResponse.json({ error: "Invalid session type" }, { status: 400 });
+}

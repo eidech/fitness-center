@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, Heart, ShieldCheck, Dumbbell, Watch, FileText, CheckCircle2 } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Heart, ShieldCheck, Dumbbell, Watch, FileText, CheckCircle2, Trash2 } from "lucide-react";
 import { formatStrengthEffort } from "@/lib/effort";
 import { EffortPicker } from "@/components/EffortPicker";
 
@@ -50,6 +50,7 @@ interface StrengthDetail {
 
 export default function SessionDetailPage() {
   const params = useParams<{ type: string; id: string }>();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [effortDisplay, setEffortDisplay] = useState<"plain_english" | "rpe">("plain_english");
@@ -59,6 +60,8 @@ export default function SessionDetailPage() {
   const [editNotes, setEditNotes] = useState<string>("");
   const [savingCardio, setSavingCardio] = useState(false);
   const [savedCardio, setSavedCardio] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!params?.type || !params?.id) return;
@@ -109,6 +112,25 @@ export default function SessionDetailPage() {
       }
     } finally {
       setSavingCardio(false);
+    }
+  }
+
+  async function deleteSession() {
+    if (!params?.type || !params?.id) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/sessions/${params.type}/${params.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        router.push("/progress");
+        router.refresh();
+      } else {
+        setError("Failed to delete session.");
+        setConfirmDelete(false);
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -337,6 +359,45 @@ export default function SessionDetailPage() {
           )}
         </>
       ) : null}
+
+      {!loading && !error && (cardio || strength) && (
+        <div className="pt-2 border-t border-outline-variant flex items-center justify-between gap-3">
+          {!confirmDelete ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-error hover:bg-error-container/50 transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Session</span>
+            </button>
+          ) : (
+            <div className="w-full p-3.5 rounded-xl bg-error-container/60 border border-error/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-on-error-container">
+                Permanently delete this session from your log?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-3 py-1.5 rounded-lg bg-surface-card border border-outline-variant text-on-surface font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void deleteSession()}
+                  className="px-3 py-1.5 rounded-lg bg-error text-on-error font-semibold disabled:opacity-60"
+                >
+                  {deleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
