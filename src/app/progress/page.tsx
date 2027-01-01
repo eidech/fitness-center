@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Sparkles,
   CheckCircle2,
+  ChevronRight,
 } from "lucide-react";
 
 interface ProgressPayload {
@@ -207,9 +208,10 @@ export default function ProgressPage() {
             ) : (
               <div className="divide-y divide-outline-variant">
                 {filteredSessions.map((s) => (
-                  <div
+                  <Link
                     key={s.id}
-                    className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                    href={`/sessions/${s.type}/${s.id}`}
+                    className="py-2.5 px-2 -mx-2 rounded-xl hover:bg-surface-low transition-colors flex items-center justify-between gap-2 text-xs"
                   >
                     <div>
                       <div className="font-semibold text-on-surface">{s.title}</div>
@@ -222,8 +224,9 @@ export default function ProgressPage() {
                         {s.effort}
                       </span>
                       {s.safe && <CheckCircle2 className="w-4 h-4 text-success" />}
+                      <ChevronRight className="w-4 h-4 text-secondary" />
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}

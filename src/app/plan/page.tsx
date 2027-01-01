@@ -217,9 +217,10 @@ export default function PlanPage() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {workouts.slice(0, 8).map((w) => (
-                  <div
+                  <Link
                     key={w.id}
-                    className="p-4 rounded-2xl bg-surface-card border border-outline-variant space-y-2"
+                    href={`/sessions/${w.type === "cardio" ? "cardio" : "strength"}/${w.id}`}
+                    className="p-4 rounded-2xl bg-surface-card border border-outline-variant hover:border-primary/40 transition-colors space-y-2 block"
                   >
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-mono-tabular text-secondary">
@@ -242,9 +243,9 @@ export default function PlanPage() {
                       <div className="font-semibold text-sm text-on-surface">{w.title}</div>
                     </div>
                     <div className="text-xs text-secondary font-mono-tabular">
-                      {w.durationMinutes ? `${w.durationMinutes} min` : "—"}
+                      {w.durationMinutes ? `${w.durationMinutes} min` : "—"} · View log →
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
